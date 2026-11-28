@@ -1,3 +1,4 @@
+/// <reference types="vitest" />
 import { fileURLToPath, URL } from 'node:url'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
@@ -6,6 +7,9 @@ const srcDir = fileURLToPath(new URL('./src', import.meta.url))
 
 export default defineConfig({
   plugins: [vue()],
+  test: {
+    setupFiles: ['./src/test-setup.ts'],
+  },
   // The client is served from an arbitrary subpath (nginx in Docker), so all
   // generated asset URLs must be relative to index.html.
   base: './',
