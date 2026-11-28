@@ -13,6 +13,7 @@ import Swal from './plugins/swal'
 import Anime from './plugins/anime'
 
 import { i18n } from './plugins/i18n'
+import { isTouch } from './utils/layout'
 import { accessor } from './store/accessor'
 import app from './app.vue'
 
@@ -26,7 +27,8 @@ instance.use(pinia)
 instance.use(i18n)
 instance.use(Logger)
 instance.use(Notifications)
-instance.use(VTooltip)
+// tooltips are hover hints; on touch screens they only pop up on tap and get in the way
+instance.use(VTooltip, { themes: { tooltip: { disabled: isTouch() } } })
 instance.use(Axios)
 instance.use(Swal)
 instance.use(Anime)

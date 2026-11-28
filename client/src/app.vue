@@ -1,5 +1,5 @@
 <template>
-  <div id="neko" :class="[chatOnly ? 'chat-only' : '']">
+  <div id="neko" :class="{ 'chat-only': chatOnly, 'no-side': !showSide }">
     <template v-if="!$client.supported">
       <neko-unsupported />
     </template>
@@ -30,7 +30,7 @@
           </div>
         </div>
       </main>
-      <neko-side v-if="chatOnly || (!videoOnly && side)" />
+      <neko-side v-if="showSide" />
       <neko-connect v-if="!connected" />
       <neko-about v-if="about" />
       <notifications
@@ -45,6 +45,9 @@
 </template>
 
 <style lang="scss">
+  // Layout modes (see _variables.scss): default = video left / side right,
+  // stacked = phone portrait (video on top, side below),
+  // compact = phone landscape (side by side, slimmer bars).
   #neko {
     position: relative;
     width: 100dvw;
@@ -53,12 +56,13 @@
     display: flex;
 
     .neko-main {
-      min-width: 360px;
+      flex: 1 1 auto;
+      min-width: 0;
+      min-height: 0;
       max-width: 100%;
-      flex-grow: 1;
       flex-direction: column;
       display: flex;
-      overflow: auto;
+      overflow: hidden;
 
       .header-container {
         background: $background-tertiary;
@@ -70,7 +74,8 @@
       .video-container {
         background: rgba($color: #000, $alpha: 0.4);
         max-width: 100%;
-        flex-grow: 1;
+        flex: 1 1 auto;
+        min-height: 0;
         display: flex;
       }
 
@@ -87,6 +92,7 @@
           max-width: 100%;
           flex: 1;
           display: flex;
+          align-items: center;
 
           .settings {
             margin-left: 10px;
@@ -117,61 +123,90 @@
         }
       }
     }
+
+    // side panel never takes more than about half of the width
+    .neko-menu {
+      max-width: 45%;
+    }
+
+    @include compact {
+      .neko-main {
+        .header-container {
+          height: $menu-height-compact;
+        }
+
+        .room-container {
+          height: $controls-height-compact;
+        }
+      }
+
+      .neko-menu {
+        width: $side-width-compact;
+      }
+    }
+
+    @include stacked {
+      flex-direction: column;
+
+      .neko-main {
+        // only as tall as header + 16:9 video + controls; the side panel gets the rest
+        flex: 0 0 auto;
+
+        .video-container {
+          flex: none;
+          width: 100%;
+          height: auto; // index.html sets height: 100% (iOS workaround), which would defeat aspect-ratio
+          aspect-ratio: 16 / 9;
+        }
+
+        .room-container {
+          height: auto;
+          min-height: $controls-height;
+          overflow-x: visible;
+
+          .room-menu {
+            flex-wrap: wrap;
+            justify-content: center;
+            padding: 4px 0;
+
+            .settings,
+            .controls,
+            .emotes {
+              flex: 1 0 auto;
+            }
+          }
+        }
+      }
+
+      // without a side panel, let the video use the whole screen
+      &.no-side .neko-main {
+        flex: 1 1 auto;
+
+        .video-container {
+          flex: 1 1 auto;
+          aspect-ratio: auto;
+        }
+      }
+
+      .neko-menu {
+        flex: 1 1 auto;
+        min-height: 0;
+        width: 100%;
+        max-width: 100%;
+      }
+    }
   }
 
   #neko.chat-only {
     flex-direction: column;
 
     .neko-menu {
-      order: 1;
       width: 100%;
+      max-width: 100%;
       height: 100%;
       max-height: 100%;
     }
   }
-
-  @media only screen and (max-width: 767.98px) {
-    #neko {
-      display: flex;
-      flex-direction: column;
-      justify-content: flex-start;
-
-      .neko-main {
-        order: 1;
-        //height: calc(9 * 100vw / 16 + #{$menu-height} + #{$controls-height});
-        min-height: calc(9 * 100dvw / 16 + #{$menu-height} + #{$controls-height});
-        flex-grow: 0;
-      }
-
-      .neko-menu {
-        order: 2;
-        flex-grow: 1;
-        width: 100%;
-        max-height: calc(100dvh - (9 * 100dvw / 16 + #{$menu-height} + #{$controls-height}));
-
-        .room-menu {
-        flex-wrap: wrap;
-        overflow-y: auto;
-        justify-content: center;
-
-          .settings {
-            order: 1;
-          }
-
-          .emotes {
-            order: 2;
-          }
-
-          .controls {
-            order: 3;
-          }
-      }
-
-      }
-
-    }
-  }
-
 </style>
 
 <script lang="ts">
@@ -233,6 +268,9 @@
       },
       side() {
         return this.$accessor.client.side
+      },
+      showSide() {
+        return this.chatOnly || (!this.videoOnly && this.side)
       },
       connected() {
         return this.$accessor.connected

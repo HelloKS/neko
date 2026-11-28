@@ -13,8 +13,7 @@
         v-tooltip="{
           content: !disabeld || hosting ? (hosting ? $t('controls.release') : $t('controls.request')) : '',
           placement: 'top',
-          offset: 5,
-          boundariesElement: 'body',
+          distance: 5,
           delay: { show: 300, hide: 100 },
         }"
         @click.stop.prevent="toggleControl"
@@ -26,8 +25,7 @@
         v-tooltip="{
           content: controlLocked ? $t('controls.hasnot') : $t('controls.has'),
           placement: 'top',
-          offset: 5,
-          boundariesElement: 'body',
+          distance: 5,
           delay: { show: 300, hide: 100 },
         }"
       />
@@ -38,8 +36,7 @@
         v-tooltip="{
           content: hosting ? (locked ? $t('controls.unlock') : $t('controls.lock')) : '',
           placement: 'top',
-          offset: 5,
-          boundariesElement: 'body',
+          distance: 5,
           delay: { show: 300, hide: 100 },
         }"
       >

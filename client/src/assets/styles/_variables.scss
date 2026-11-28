@@ -28,3 +28,45 @@ $menu-height: 40px;
 $controls-height: 50px;
 $side-width: 19rem;
 
+// ---------------------------------------------------------------------------
+// Responsive layout. Keep these queries in sync with src/utils/layout.ts.
+//
+//  - stacked:  portrait screens up to tablet width. Video on top, side panel below.
+//  - compact:  short landscape screens (phones held sideways). Video and side
+//              panel side by side, with slimmer header/controls.
+//  - default:  everything else (desktop, tablets). Video left, side panel right.
+// ---------------------------------------------------------------------------
+$query-stacked: '(max-width: 1023.98px) and (orientation: portrait)';
+$query-compact: '(max-height: 500px) and (orientation: landscape)';
+$query-touch: '(pointer: coarse)';
+
+$side-width-compact: clamp(14rem, 40%, #{$side-width});
+$menu-height-compact: 32px;
+$controls-height-compact: 40px;
+$touch-target: 40px;
+
+@mixin stacked {
+  @media #{$query-stacked} {
+    @content;
+  }
+}
+
+@mixin compact {
+  @media #{$query-compact} {
+    @content;
+  }
+}
+
+// stacked or compact: any phone-sized layout
+@mixin mobile {
+  @media #{$query-stacked}, #{$query-compact} {
+    @content;
+  }
+}
+
+@mixin touch {
+  @media #{$query-touch} {
+    @content;
+  }
+}
+

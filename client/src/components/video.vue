@@ -106,13 +106,20 @@
             &.disabled {
               color: rgba($color: $style-error, $alpha: 0.4);
             }
+
+            @include touch {
+              width: $touch-target;
+              height: $touch-target;
+              line-height: $touch-target;
+              font-size: 18px;
+            }
           }
 
           /* usually extra controls are only shown on mobile */
           &.extra-control {
             display: none;
           }
-          @media (max-width: 768px) {
+          @include mobile {
             &.extra-control {
               display: inline-block;
             }
@@ -689,15 +696,13 @@
         this.focused = false
       },
       onResize() {
+        // The layout (app.vue) decides the size of the video box for every screen
+        // mode (on phones in portrait it is a 16:9 box); here we only fill that box
+        // and letterbox the stream to its own aspect ratio.
         const { offsetWidth, offsetHeight } = !this.fullscreen ? this._component() : document.body
         this._player().style.width = `${offsetWidth}px`
-        if (document.body.offsetWidth >= 767) {
-          this._player().style.height = `${offsetHeight}px`
-          this._container().style.maxWidth = `${(this.horizontal / this.vertical) * offsetHeight}px`
-        } else {
-          this._player().style.height = `${(9 * offsetWidth) / 16}px`
-          this._container().style.removeProperty('max-width')
-        }
+        this._player().style.height = `${offsetHeight}px`
+        this._container().style.maxWidth = `${(this.horizontal / this.vertical) * offsetHeight}px`
         this._aspect().style.paddingBottom = `${(this.vertical / this.horizontal) * 100}%`
       },
     },

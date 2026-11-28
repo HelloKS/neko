@@ -12,8 +12,7 @@
           v-tooltip="{
             content: lockedTooltip('control'),
             placement: 'bottom',
-            offset: 5,
-            boundariesElement: 'body',
+            distance: 5,
             delay: { show: 300, hide: 100 },
           }"
         />
@@ -25,8 +24,7 @@
           v-tooltip="{
             content: lockedTooltip('login'),
             placement: 'bottom',
-            offset: 5,
-            boundariesElement: 'body',
+            distance: 5,
             delay: { show: 300, hide: 100 },
           }"
         />
@@ -38,8 +36,7 @@
           v-tooltip="{
             content: lockedTooltip('file_transfer'),
             placement: 'bottom',
-            offset: 5,
-            boundariesElement: 'body',
+            distance: 5,
             delay: { show: 300, hide: 100 },
           }"
         />
@@ -82,6 +79,28 @@
 
         b {
           font-weight: 900;
+        }
+      }
+
+      @include mobile {
+        width: auto;
+        margin-left: 10px;
+
+        img {
+          height: 24px;
+          margin-right: 6px;
+        }
+
+        span {
+          font-size: 22px;
+          line-height: 24px;
+        }
+      }
+
+      // very narrow phones: keep the logo, drop the wordmark
+      @media (max-width: 359.98px) {
+        span {
+          display: none;
         }
       }
     }

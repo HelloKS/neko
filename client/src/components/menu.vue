@@ -6,8 +6,7 @@
         v-tooltip="{
           content: $t('admin_loggedin'),
           placement: 'right',
-          offset: 5,
-          boundariesElement: 'body',
+          distance: 5,
         }"
         v-if="admin"
       />

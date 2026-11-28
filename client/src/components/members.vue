@@ -13,6 +13,7 @@
             v-if="member.id !== id && member.connected"
             class="member-row"
             @contextmenu.stop.prevent="onContext($event, { member })"
+            v-longpress="(e: MouseEvent) => onContext(e, { member })"
           >
             <div :class="[{ host: member.id === host, admin: member.admin }, 'member']">
               <neko-avatar class="avatar" :seed="member.displayname" :size="40" />
@@ -68,6 +69,7 @@
           padding: 6px 8px;
           border-radius: 4px;
           user-select: none;
+          -webkit-touch-callout: none; // long-press opens our menu, not the iOS callout
 
           &:hover {
             background: $background-modifier-hover;
@@ -162,9 +164,11 @@
 
   import Content from './context.vue'
   import Avatar from './avatar.vue'
+  import { longpress } from '~/utils/longpress'
 
   export default defineComponent({
     name: 'neko-members',
+    directives: { longpress },
     components: {
       'neko-context': Content,
       'neko-avatar': Avatar,

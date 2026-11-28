@@ -57,13 +57,14 @@
 </template>
 
 <style lang="scss" scoped>
-  $emoji-width: 20rem;
+  // never wider than the screen on narrow phones
+  $emoji-width: min(20rem, calc(100vw - 10px));
 
   .neko-emoji {
     position: fixed;
     z-index: 10;
     width: $emoji-width;
-    height: 350px;
+    height: min(350px, 60dvh);
     background: $background-secondary;
     bottom: 75px;
     right: 5px;

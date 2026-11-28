@@ -10,7 +10,11 @@
               bulk: index > 0 && history[index - 1].id == message.id && history[index - 1].type === 'text',
             }"
           >
-            <div class="author" @contextmenu.stop.prevent="onContext($event, { member: member(message.id) })">
+            <div
+            class="author"
+            @contextmenu.stop.prevent="onContext($event, { member: member(message.id) })"
+            v-longpress="(e: MouseEvent) => onContext(e, { member: member(message.id) })"
+          >
               <neko-avatar class="avatar" :seed="member(message.id).displayname" :size="40" />
             </div>
             <div class="content">
@@ -117,6 +121,7 @@
           font-size: 16px;
 
           .author {
+            -webkit-touch-callout: none; // long-press opens our menu, not the iOS callout
             flex-grow: 0;
             flex-shrink: 0;
             overflow: hidden;
@@ -298,6 +303,17 @@
       font-size: 20px;
       transition: color 0.2s ease-in-out;
 
+      @include touch {
+        right: 12px;
+        width: $touch-target;
+        height: $touch-target;
+        line-height: $touch-target;
+        text-align: center;
+        font-size: 24px;
+        border-radius: 50%;
+        background: rgba($color: $background-floating, $alpha: 0.8);
+      }
+
       &:hover {
         color: $text-normal;
       }
@@ -410,6 +426,8 @@
   import { formatRelative } from 'date-fns'
 
   import { Member } from '~/neko/types'
+  import { isTouch } from '~/utils/layout'
+  import { longpress } from '~/utils/longpress'
 
   import Markdown from './markdown'
   import Content from './context.vue'
@@ -421,6 +439,7 @@
 
   export default defineComponent({
     name: 'neko-chat',
+    directives: { longpress },
     components: {
       'neko-markdown': Markdown,
       'neko-context': Content,
@@ -523,7 +542,10 @@
       },
       onEmoji() {
         this.emoji = !this.emoji
-        this._input().focus()
+        // on phones focusing opens the on-screen keyboard, which would cover the picker
+        if (!isTouch()) {
+          this._input().focus()
+        }
       },
       onEmojiPicked(emoji: string) {
         const text = `:${emoji}:`
@@ -538,7 +560,9 @@
         } else {
           this.content += text
         }
-        this._input().focus()
+        if (!isTouch()) {
+          this._input().focus()
+        }
         this.emoji = false
       },
       onContext(event: MouseEvent, { member }: { member: Member }) {
