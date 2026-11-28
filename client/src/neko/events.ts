@@ -40,6 +40,7 @@ export const EVENT = {
   CHAT: {
     MESSAGE: 'chat/message',
     EMOTE: 'chat/emote',
+    HISTORY: 'chat/history',
   },
   FILETRANSFER: {
     LIST: 'filetransfer/list',
@@ -100,7 +101,7 @@ export type SignalEvents =
   | typeof EVENT.SIGNAL.PROVIDE
   | typeof EVENT.SIGNAL.CANDIDATE
 
-export type ChatEvents = typeof EVENT.CHAT.MESSAGE | typeof EVENT.CHAT.EMOTE
+export type ChatEvents = typeof EVENT.CHAT.MESSAGE | typeof EVENT.CHAT.EMOTE | typeof EVENT.CHAT.HISTORY
 
 export type FileTransferEvents = typeof EVENT.FILETRANSFER.LIST | typeof EVENT.FILETRANSFER.REFRESH
 

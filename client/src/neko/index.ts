@@ -13,6 +13,7 @@ import {
   ControlPayload,
   ControlTargetPayload,
   ChatPayload,
+  ChatHistoryPayload,
   EmotePayload,
   ControlClipboardPayload,
   ScreenConfigurationsPayload,
@@ -45,6 +46,8 @@ export class NekoClient extends BaseClient implements EventEmitter<NekoEvents> {
   private _noReconnect = false
   private _reconnectAttempts = 0
   private _reconnectTimer?: number
+  // set on SYSTEM.INIT of a new session that can recover chat missed while away
+  private _recoverChat = false
 
   get reconnecting() {
     return typeof this._reconnectTimer !== 'undefined'
@@ -66,10 +69,16 @@ export class NekoClient extends BaseClient implements EventEmitter<NekoEvents> {
     // convert ws url to http url
     this.$vue.$http.defaults.baseURL = url.replace(/^ws/, 'http').replace(/\/ws$/, '')
 
-    // retry right away when the network comes back or the tab becomes visible again
-    window.addEventListener('online', () => this.reconnectNow())
+    // When the network comes back or the tab becomes visible again (phones often
+    // switch networks while the browser is in the background): drop a peer that
+    // is already known to be broken and retry right away instead of waiting.
+    const recover = () => {
+      this.dropIfStale()
+      this.reconnectNow()
+    }
+    window.addEventListener('online', recover)
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') this.reconnectNow()
+      if (document.visibilityState === 'visible') recover()
     })
   }
 
@@ -105,12 +114,13 @@ export class NekoClient extends BaseClient implements EventEmitter<NekoEvents> {
     this.reconnect()
   }
 
+  // Chat history is kept across disconnects so a reconnect does not wipe the
+  // conversation; it is only cleared on logout.
   private cleanup() {
     this.$accessor.setConnected(false)
     this.$accessor.remote.reset()
     this.$accessor.user.reset()
     this.$accessor.video.reset()
-    this.$accessor.chat.reset()
   }
 
   login(password: string, displayname: string) {
@@ -129,6 +139,7 @@ export class NekoClient extends BaseClient implements EventEmitter<NekoEvents> {
     this._noReconnect = true
     this.disconnect()
     this.cleanup()
+    this.$accessor.chat.reset()
     this.$vue.$swal({
       title: this.$vue.$t('connection.logged_out'),
       icon: 'info',
@@ -160,6 +171,18 @@ export class NekoClient extends BaseClient implements EventEmitter<NekoEvents> {
 
     this.$accessor.user.setMember(this.id)
     this.$accessor.setConnected(true)
+
+    if (this._recoverChat) {
+      this._recoverChat = false
+      this.$accessor.chat.addMessage({
+        id: this.id,
+        content: this.$vue.$t('connection.reconnected') as string,
+        type: 'event',
+        created: new Date(),
+      })
+      // ask for what was said while we were away (answered with chat/history)
+      this.sendMessage(EVENT.CHAT.HISTORY, { since: this.$accessor.chat.lastSeq })
+    }
 
     this.$vue.$notify({
       group: 'neko',
@@ -230,7 +253,17 @@ export class NekoClient extends BaseClient implements EventEmitter<NekoEvents> {
   /////////////////////////////
   // System Events
   /////////////////////////////
-  protected [EVENT.SYSTEM.INIT]({ implicit_hosting, locks, file_transfer, heartbeat_interval }: SystemInitPayload) {
+  protected [EVENT.SYSTEM.INIT]({
+    implicit_hosting,
+    locks,
+    file_transfer,
+    heartbeat_interval,
+    chat_epoch,
+  }: SystemInitPayload) {
+    // missed messages can only be recovered from the same server run we last saw
+    const sameServer = this.$accessor.chat.setEpoch(chat_epoch)
+    this._recoverChat = sameServer && this.$accessor.chat.lastSeq > 0
+
     this.$accessor.remote.setImplicitHosting(implicit_hosting)
     this.$accessor.remote.setFileTransfer(file_transfer)
 
@@ -437,9 +470,11 @@ export class NekoClient extends BaseClient implements EventEmitter<NekoEvents> {
   /////////////////////////////
   // Chat Events
   /////////////////////////////
-  protected [EVENT.CHAT.MESSAGE]({ id, content }: ChatPayload) {
+  protected [EVENT.CHAT.MESSAGE]({ id, content, seq, displayname, created }: ChatPayload) {
     const member = this.member(id)
     if (!member || member.ignored) {
+      // still advance past it, so a later recovery does not bring it back
+      this.$accessor.chat.trackSeq(seq)
       return
     }
 
@@ -447,8 +482,27 @@ export class NekoClient extends BaseClient implements EventEmitter<NekoEvents> {
       id,
       content,
       type: 'text',
-      created: new Date(),
+      created: created ? new Date(created) : new Date(),
+      seq,
+      displayname: displayname || member.displayname,
     })
+  }
+
+  protected [EVENT.CHAT.HISTORY]({ messages }: ChatHistoryPayload) {
+    // authors may have left or reconnected under a new id; only skip ones we
+    // know and ignore
+    const recovered = (messages || []).filter((m) => !this.member(m.id)?.ignored)
+
+    this.$accessor.chat.mergeHistory(
+      recovered.map(({ id, content, seq, displayname, created }) => ({
+        id,
+        content,
+        type: 'text' as const,
+        created: created ? new Date(created) : new Date(),
+        seq,
+        displayname,
+      })),
+    )
   }
 
   protected [EVENT.CHAT.EMOTE]({ id, emote }: EmotePayload) {

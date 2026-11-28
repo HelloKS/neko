@@ -15,11 +15,11 @@
             @contextmenu.stop.prevent="onContext($event, { member: member(message.id) })"
             v-longpress="(e: MouseEvent) => onContext(e, { member: member(message.id) })"
           >
-              <neko-avatar class="avatar" :seed="member(message.id).displayname" :size="40" />
+              <neko-avatar class="avatar" :seed="authorName(message)" :size="40" />
             </div>
             <div class="content">
               <div class="content-head">
-                <span>{{ member(message.id).displayname }}</span>
+                <span>{{ authorName(message) }}</span>
                 <span class="timestamp">{{ timestamp(message.created) }}</span>
               </div>
               <neko-markdown class="content-body" :source="message.content" />
@@ -35,7 +35,7 @@
               }"
             >
               <strong v-if="message.id === id && $te('you')">{{ $t('you') }}</strong>
-              <strong v-else>{{ member(message.id).displayname }}</strong>
+              <strong v-else>{{ authorName(message) }}</strong>
               {{ message.content }}
             </div>
           </li>
@@ -499,6 +499,13 @@
       member(id: string) {
         return this.$accessor.user.members[id] || { id, displayname: this.$t('somebody') }
       },
+      // current name if the author is still here, else the name captured when the
+      // message arrived (authors get a new id when they reconnect)
+      authorName(message: { id: string; displayname?: string }) {
+        return (
+          this.$accessor.user.members[message.id]?.displayname || message.displayname || (this.$t('somebody') as string)
+        )
+      },
       timestamp(time: Date) {
         const str = formatRelative(time, new Date())
         return `${str.charAt(0).toUpperCase()}${str.slice(1)}`
@@ -621,8 +628,19 @@
             return
           }
 
+          // keep the text if the connection is down, so nothing typed is lost
+          if (!this.$accessor.chat.sendMessage(this.content)) {
+            this.$notify({
+              group: 'neko',
+              type: 'warning',
+              title: this.$t('connection.send_failed') as string,
+              duration: 3000,
+              speed: 1000,
+            })
+            return
+          }
+
           // own message arrives back from the server later; make sure we follow it
-          this.$accessor.chat.sendMessage(this.content)
           this.content = ''
           this.scrollToBottom()
 

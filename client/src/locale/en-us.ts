@@ -96,6 +96,8 @@ export const setting = {
 export const connection = {
   logged_out: 'You have been logged out.',
   reconnecting: 'Reconnecting...',
+  reconnected: 'reconnected',
+  send_failed: 'Not connected, message was not sent',
   connected: 'Connected',
   disconnected: 'Disconnected',
   kicked: 'You have been removed from this room.',

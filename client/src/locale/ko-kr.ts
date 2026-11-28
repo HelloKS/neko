@@ -95,6 +95,8 @@ export const setting = {
 export const connection = {
   logged_out: '로그아웃 했습니다.',
   reconnecting: '다시 접속하는 중...',
+  reconnected: '다시 접속했습니다',
+  send_failed: '연결이 끊겨 메시지를 보내지 못했습니다',
   connected: '연결됨',
   disconnected: '연결 해제됨',
   kicked: '이 방에서 추방됐습니다.',

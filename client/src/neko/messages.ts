@@ -38,6 +38,7 @@ export type WebSocketPayloads =
   | ControlKeyboardPayload
   | ChatPayload
   | ChatSendPayload
+  | ChatHistoryRequestPayload
   | EmojiSendPayload
   | ScreenResolutionPayload
   | ScreenConfigurationsPayload
@@ -62,6 +63,8 @@ export interface SystemInitPayload {
   locks: Record<string, string>
   file_transfer: boolean
   heartbeat_interval: number
+  // identifies the server run; chat sequence numbers restart with it (newer servers only)
+  chat_epoch?: string
 }
 
 // system/disconnect
@@ -179,6 +182,18 @@ export interface ChatSendPayload {
 export interface ChatPayload {
   id: string
   content: string
+  // set by newer servers, used to recover messages missed while reconnecting
+  seq?: number
+  displayname?: string
+  created?: number // unix milliseconds
+}
+
+// chat/history
+export interface ChatHistoryRequestPayload {
+  since: number
+}
+export interface ChatHistoryPayload {
+  messages: ChatPayload[]
 }
 
 // chat/emoji

@@ -18,12 +18,19 @@ export interface BaseEvents {
   error: (error: Error) => void
 }
 
+// How long ICE may stay 'disconnected' before we give up on the connection and
+// reconnect. A changed IP (mobile network switch) never recovers on its own, and
+// the browser would otherwise wait for 'failed' (~30s). Short blips recover
+// well within this window.
+const ICE_DISCONNECTED_TIMEOUT = 8000
+
 export abstract class BaseClient extends EventEmitter<BaseEvents> {
   protected _ws?: WebSocket
   protected _ws_heartbeat?: number
   protected _peer?: RTCPeerConnection
   protected _channel?: RTCDataChannel
   protected _timeout?: number
+  protected _iceDisconnectTimer?: number
   protected _displayname?: string
   protected _state: RTCIceConnectionState = 'disconnected'
   protected _id = ''
@@ -81,6 +88,8 @@ export abstract class BaseClient extends EventEmitter<BaseEvents> {
       this._timeout = undefined
     }
 
+    this.clearIceDisconnectTimer()
+
     if (this._ws_heartbeat) {
       clearInterval(this._ws_heartbeat)
       this._ws_heartbeat = undefined
@@ -129,6 +138,24 @@ export abstract class BaseClient extends EventEmitter<BaseEvents> {
     this._state = 'disconnected'
     this._displayname = undefined
     this._id = ''
+  }
+
+  private clearIceDisconnectTimer() {
+    if (this._iceDisconnectTimer) {
+      clearTimeout(this._iceDisconnectTimer)
+      this._iceDisconnectTimer = undefined
+    }
+  }
+
+  // The network is back (or changed): a peer that is not connected right now
+  // will not recover on the old path, so drop it immediately and let the
+  // caller reconnect instead of waiting for the timeouts.
+  public dropIfStale(): boolean {
+    if (this._peer && ['disconnected', 'failed'].includes(this._state)) {
+      this.onDisconnected(new Error('network changed'))
+      return true
+    }
+    return false
   }
 
   public sendData(event: 'wheel' | 'mousemove', data: { x: number; y: number }): void
@@ -184,13 +211,15 @@ export abstract class BaseClient extends EventEmitter<BaseEvents> {
     }
   }
 
-  public sendMessage(event: WebSocketEvents, payload?: WebSocketPayloads) {
+  // returns false when the message could not be handed to the socket
+  public sendMessage(event: WebSocketEvents, payload?: WebSocketPayloads): boolean {
     if (!this.connected) {
       this.emit('warn', `attempting to send message while disconnected`)
-      return
+      return false
     }
     this.emit('debug', `sending event '${event}' ${payload ? `with payload: ` : ''}`, payload)
     this._ws!.send(JSON.stringify({ event, ...payload }))
+    return true
   }
 
   public async createPeer(lite: boolean, servers: RTCIceServer[]) {
@@ -230,6 +259,10 @@ export abstract class BaseClient extends EventEmitter<BaseEvents> {
 
       this.emit('debug', `peer ice connection state changed: ${this._peer!.iceConnectionState}`)
 
+      if (this._state !== 'disconnected') {
+        this.clearIceDisconnectTimer()
+      }
+
       switch (this._state) {
         case 'checking':
           if (this._timeout) {
@@ -242,6 +275,13 @@ export abstract class BaseClient extends EventEmitter<BaseEvents> {
           break
         case 'disconnected':
           this[EVENT.RECONNECTING]()
+          this.clearIceDisconnectTimer()
+          this._iceDisconnectTimer = window.setTimeout(() => {
+            this._iceDisconnectTimer = undefined
+            if (this._state === 'disconnected') {
+              this.onDisconnected(new Error('peer disconnected'))
+            }
+          }, ICE_DISCONNECTED_TIMEOUT)
           break
         // https://developer.mozilla.org/en-US/docs/Web/API/WebRTC_API/Signaling_and_video_calling#ice_connection_state
         // We don't watch the disconnected signaling state here as it can indicate temporary issues and may
