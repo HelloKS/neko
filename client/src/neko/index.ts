@@ -27,10 +27,28 @@ import {
 
 interface NekoEvents extends BaseEvents {}
 
+// auto-reconnect backoff: 1s, 2s, 4s, ... capped at RECONNECT_MAX_DELAY
+const RECONNECT_BASE_DELAY = 1000
+const RECONNECT_MAX_DELAY = 30000
+const RECONNECT_MAX_ATTEMPTS = 10
+
+// system/disconnect messages after which reconnecting is still desired
+const RECONNECTABLE_DISCONNECT_MESSAGES = ['server_shutdown']
+
 export class NekoClient extends BaseClient implements EventEmitter<NekoEvents> {
   private $vue!: ComponentPublicInstance
   private $accessor!: typeof accessor
   private url!: string
+
+  private _credentials?: { password: string; displayname: string }
+  private _wasConnected = false
+  private _noReconnect = false
+  private _reconnectAttempts = 0
+  private _reconnectTimer?: number
+
+  get reconnecting() {
+    return typeof this._reconnectTimer !== 'undefined'
+  }
 
   init(vue: ComponentPublicInstance) {
     const url =
@@ -47,6 +65,44 @@ export class NekoClient extends BaseClient implements EventEmitter<NekoEvents> {
     this.url = url
     // convert ws url to http url
     this.$vue.$http.defaults.baseURL = url.replace(/^ws/, 'http').replace(/\/ws$/, '')
+
+    // retry right away when the network comes back or the tab becomes visible again
+    window.addEventListener('online', () => this.reconnectNow())
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') this.reconnectNow()
+    })
+  }
+
+  private clearReconnect() {
+    if (this._reconnectTimer) {
+      clearTimeout(this._reconnectTimer)
+      this._reconnectTimer = undefined
+    }
+  }
+
+  private scheduleReconnect() {
+    if (this._reconnectTimer || !this._credentials) return
+
+    const delay = Math.min(RECONNECT_BASE_DELAY * 2 ** this._reconnectAttempts, RECONNECT_MAX_DELAY)
+    this._reconnectAttempts++
+    this.emit('debug', `reconnect attempt ${this._reconnectAttempts} in ${delay}ms`)
+
+    this._reconnectTimer = window.setTimeout(() => {
+      this._reconnectTimer = undefined
+      this.reconnect()
+    }, delay)
+  }
+
+  private reconnect() {
+    if (!this._credentials || this.socketOpen) return
+    const { password, displayname } = this._credentials
+    this.connect(this.url, password, displayname)
+  }
+
+  private reconnectNow() {
+    if (!this.reconnecting) return
+    this.clearReconnect()
+    this.reconnect()
   }
 
   private cleanup() {
@@ -58,10 +114,19 @@ export class NekoClient extends BaseClient implements EventEmitter<NekoEvents> {
   }
 
   login(password: string, displayname: string) {
+    this.clearReconnect()
+    this._credentials = { password, displayname }
+    this._wasConnected = false
+    this._noReconnect = false
+    this._reconnectAttempts = 0
     this.connect(this.url, password, displayname)
   }
 
   logout() {
+    this.clearReconnect()
+    this._credentials = undefined
+    this._wasConnected = false
+    this._noReconnect = true
     this.disconnect()
     this.cleanup()
     this.$vue.$swal({
@@ -89,6 +154,10 @@ export class NekoClient extends BaseClient implements EventEmitter<NekoEvents> {
   }
 
   protected [EVENT.CONNECTED]() {
+    this.clearReconnect()
+    this._wasConnected = true
+    this._reconnectAttempts = 0
+
     this.$accessor.user.setMember(this.id)
     this.$accessor.setConnected(true)
 
@@ -107,7 +176,34 @@ export class NekoClient extends BaseClient implements EventEmitter<NekoEvents> {
   }
 
   protected [EVENT.DISCONNECTED](reason?: Error) {
+    const firstFailure = this._reconnectAttempts === 0
     this.cleanup()
+
+    // only sessions that were connected before get retried, so a wrong password
+    // or a rejected first login does not loop
+    if (this._wasConnected && !this._noReconnect && this._credentials) {
+      if (this._reconnectAttempts < RECONNECT_MAX_ATTEMPTS) {
+        // keep the loader up (connect.vue skips its own auto-login while connecting)
+        this.$accessor.setConnnecting()
+        this.scheduleReconnect()
+
+        if (firstFailure) {
+          this.$vue.$notify({
+            group: 'neko',
+            type: 'warning',
+            title: this.$vue.$t('connection.reconnecting') as string,
+            text: reason ? reason.message : undefined,
+            duration: 5000,
+            speed: 1000,
+          })
+        }
+        return
+      }
+
+      this.emit('warn', `giving up after ${this._reconnectAttempts} reconnect attempts`)
+      this._wasConnected = false
+      this._reconnectAttempts = 0
+    }
 
     this.$vue.$notify({
       group: 'neko',
@@ -153,6 +249,12 @@ export class NekoClient extends BaseClient implements EventEmitter<NekoEvents> {
   }
 
   protected [EVENT.SYSTEM.DISCONNECT]({ message }: SystemMessagePayload) {
+    // kicked / banned / invalid password etc. must not be retried
+    if (!RECONNECTABLE_DISCONNECT_MESSAGES.includes(message)) {
+      this._noReconnect = true
+      this.clearReconnect()
+    }
+
     if (message == 'kicked') {
       this.$accessor.logout()
       message = this.$vue.$t('connection.kicked') as string

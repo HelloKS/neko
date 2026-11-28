@@ -207,6 +207,11 @@
       },
     },
     mounted() {
+      // the client is already retrying a dropped session (see NekoClient auto-reconnect)
+      if (this.$accessor.connecting) {
+        return
+      }
+
       // auto-password fill
       let password = this.$accessor.password
       if (this.autoPassword !== null) {

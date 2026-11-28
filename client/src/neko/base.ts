@@ -67,8 +67,8 @@ export abstract class BaseClient extends EventEmitter<BaseEvents> {
       this._ws = new WebSocket(`${url}?password=${encodeURIComponent(password)}`)
       this.emit('debug', `connecting to ${this._ws.url}`)
       this._ws.onmessage = this.onMessage.bind(this)
-      this._ws.onerror = () => this.onError.bind(this)
-      this._ws.onclose = () => this.onDisconnected.bind(this, new Error('websocket closed'))
+      this._ws.onerror = (event: Event) => this.onError(event)
+      this._ws.onclose = () => this.onDisconnected(new Error('websocket closed'))
       this._timeout = window.setTimeout(this.onTimeout.bind(this), 15000)
     } catch (err: any) {
       this.onDisconnected(err)
@@ -397,7 +397,7 @@ export abstract class BaseClient extends EventEmitter<BaseEvents> {
   }
 
   private onError(event: Event) {
-    this.emit('error', (event as ErrorEvent).error)
+    this.emit('error', (event as ErrorEvent).error ?? new Error(`${event.type} on ${event.target?.constructor?.name}`))
   }
 
   private onConnected() {
