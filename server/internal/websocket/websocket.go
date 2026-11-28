@@ -78,8 +78,17 @@ func New(sessions types.SessionManager, desktop types.DesktopManager, capture ty
 	}
 }
 
-// Send pings to peer with this period. Must be less than pongWait.
-const pingPeriod = 60 * time.Second
+const (
+	// Send pings to peer with this period. Must be less than pongWait.
+	pingPeriod = 20 * time.Second
+	// A connection that has not sent anything (a pong counts) for this long is
+	// considered dead, e.g. a phone whose IP changed: its TCP connection never
+	// errors on its own, so without a read deadline it would linger forever.
+	pongWait = 30 * time.Second
+	// Maximum time a single write may take. Without it, a write to a dead
+	// connection blocks once the kernel send buffer is full.
+	writeWait = 5 * time.Second
+)
 
 type WebSocketHandler struct {
 	logger   zerolog.Logger
@@ -399,6 +408,16 @@ func (ws *WebSocketHandler) handle(connection *websocket.Conn, id string) {
 	cancel := make(chan struct{})
 	ticker := time.NewTicker(pingPeriod)
 
+	// any frame from the client (messages, pongs) proves it is alive
+	extendDeadline := func() {
+		_ = connection.SetReadDeadline(time.Now().Add(pongWait))
+	}
+	extendDeadline()
+	connection.SetPongHandler(func(string) error {
+		extendDeadline()
+		return nil
+	})
+
 	ws.wg.Add(1)
 	go func() {
 		defer func() {
@@ -419,6 +438,7 @@ func (ws *WebSocketHandler) handle(connection *websocket.Conn, id string) {
 				close(cancel)
 				break
 			}
+			extendDeadline()
 			bytes <- raw
 		}
 	}()
@@ -449,7 +469,10 @@ func (ws *WebSocketHandler) handle(connection *websocket.Conn, id string) {
 		case <-cancel:
 			return
 		case <-ticker.C:
-			if err := connection.WriteMessage(websocket.PingMessage, nil); err != nil {
+			// WriteControl is safe to call concurrently with socket.Send
+			if err := connection.WriteControl(websocket.PingMessage, nil, time.Now().Add(writeWait)); err != nil {
+				ws.logger.Debug().Err(err).Str("session", id).Msg("ping failed, closing connection")
+				_ = connection.Close()
 				return
 			}
 		}

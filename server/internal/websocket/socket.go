@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/gorilla/websocket"
 )
@@ -43,6 +44,9 @@ func (socket *WebSocket) Send(v interface{}) error {
 		Str("raw", string(raw)).
 		Msg("sending message to client")
 
+	if err := socket.connection.SetWriteDeadline(time.Now().Add(writeWait)); err != nil {
+		return err
+	}
 	return socket.connection.WriteMessage(websocket.TextMessage, raw)
 }
 

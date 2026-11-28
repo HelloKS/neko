@@ -11,16 +11,26 @@ func (h *MessageHandler) chat(id string, session types.Session, payload *message
 		return nil
 	}
 
-	if err := h.sessions.Broadcast(
-		message.ChatSend{
-			Event:   event.CHAT_MESSAGE,
-			Content: payload.Content,
-			ID:      id,
-		}, nil); err != nil {
-		h.logger.Warn().Err(err).Msgf("broadcasting event %s has failed", event.CONTROL_RELEASE)
+	msg := h.chatLog.Add(message.ChatSend{
+		Event:       event.CHAT_MESSAGE,
+		Content:     payload.Content,
+		ID:          id,
+		DisplayName: session.Name(),
+	})
+
+	if err := h.sessions.Broadcast(msg, nil); err != nil {
+		h.logger.Warn().Err(err).Msgf("broadcasting event %s has failed", event.CHAT_MESSAGE)
 		return err
 	}
 	return nil
+}
+
+// chatHistoryRequest sends a reconnecting client the messages it missed.
+func (h *MessageHandler) chatHistoryRequest(session types.Session, payload *message.ChatHistoryReceive) error {
+	return session.Send(message.ChatHistorySend{
+		Event:    event.CHAT_HISTORY,
+		Messages: h.chatLog.Since(payload.Since),
+	})
 }
 
 func (h *MessageHandler) chatEmote(id string, session types.Session, payload *message.EmoteReceive) error {

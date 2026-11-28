@@ -21,6 +21,7 @@ type MessageHandler struct {
 	capture  types.CaptureManager
 	webrtc   types.WebRTCManager
 	state    *state.State
+	chatLog  *chatHistory
 }
 
 func New(
@@ -37,6 +38,7 @@ func New(
 		capture:  capture,
 		webrtc:   webrtc,
 		state:    state,
+		chatLog:  newChatHistory(),
 	}
 }
 
@@ -129,6 +131,12 @@ func (h *MessageHandler) Message(id string, raw []byte) error {
 		return errors.Wrapf(
 			utils.Unmarshal(payload, raw, func() error {
 				return h.chat(id, session, payload)
+			}), "%s failed", header.Event)
+	case event.CHAT_HISTORY:
+		payload := &message.ChatHistoryReceive{}
+		return errors.Wrapf(
+			utils.Unmarshal(payload, raw, func() error {
+				return h.chatHistoryRequest(session, payload)
 			}), "%s failed", header.Event)
 	case event.CHAT_EMOTE:
 		payload := &message.EmoteReceive{}

@@ -36,6 +36,7 @@ const (
 const (
 	CHAT_MESSAGE = "chat/message"
 	CHAT_EMOTE   = "chat/emote"
+	CHAT_HISTORY = "chat/history"
 )
 
 const (

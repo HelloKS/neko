@@ -16,6 +16,8 @@ type SystemInit struct {
 	Locks             map[string]string `json:"locks"`
 	FileTransfer      bool              `json:"file_transfer"`
 	HeartbeatInterval int               `json:"heartbeat_interval"`
+	// identifies this server run; chat sequence numbers restart with it
+	ChatEpoch string `json:"chat_epoch"`
 }
 
 type SystemMessage struct {
@@ -95,6 +97,21 @@ type ChatSend struct {
 	Event   string `json:"event"`
 	ID      string `json:"id"`
 	Content string `json:"content"`
+	// increasing per server run (see SystemInit.ChatEpoch), used to recover
+	// messages missed while reconnecting
+	Seq         uint64 `json:"seq"`
+	DisplayName string `json:"displayname"`
+	Created     int64  `json:"created"` // unix milliseconds
+}
+
+type ChatHistoryReceive struct {
+	Event string `json:"event"`
+	Since uint64 `json:"since"`
+}
+
+type ChatHistorySend struct {
+	Event    string     `json:"event"`
+	Messages []ChatSend `json:"messages"`
 }
 
 type EmoteReceive struct {

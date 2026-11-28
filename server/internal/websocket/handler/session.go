@@ -21,6 +21,7 @@ func (h *MessageHandler) SessionCreated(id string, heartbeatInterval int, sessio
 		Locks:             h.state.AllLocked(),
 		FileTransfer:      h.state.FileTransferEnabled(),
 		HeartbeatInterval: heartbeatInterval,
+		ChatEpoch:         h.chatLog.epoch,
 	}); err != nil {
 		h.logger.Warn().Str("id", id).Err(err).Msgf("sending event %s has failed", event.SYSTEM_INIT)
 		return err

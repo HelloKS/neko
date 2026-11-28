@@ -1,6 +1,7 @@
 package session
 
 import (
+	"errors"
 	"fmt"
 	"sync"
 
@@ -194,34 +195,23 @@ func (manager *SessionManager) Clear() error {
 }
 
 func (manager *SessionManager) Broadcast(v interface{}, exclude interface{}) error {
-	manager.mu.Lock()
-	defer manager.mu.Unlock()
-
-	for id, session := range manager.members {
-		if !session.connected {
-			continue
-		}
-
-		if exclude != nil {
-			if in, _ := utils.ArrayIn(id, exclude); in {
-				continue
-			}
-		}
-
-		if err := session.Send(v); err != nil {
-			return err
-		}
-	}
-
-	return nil
+	return manager.broadcast(v, exclude, false)
 }
 
 func (manager *SessionManager) AdminBroadcast(v interface{}, exclude interface{}) error {
-	manager.mu.Lock()
-	defer manager.mu.Unlock()
+	return manager.broadcast(v, exclude, true)
+}
 
+// broadcast sends v to every connected (admin) session. A failed send to one
+// session (e.g. a client whose network just dropped) must not stop delivery to
+// the others, so errors are collected and the loop always runs to the end.
+// Sending happens outside the manager lock: a slow or dead socket must not
+// block joins, leaves and every other broadcast while it times out.
+func (manager *SessionManager) broadcast(v interface{}, exclude interface{}, adminOnly bool) error {
+	manager.mu.Lock()
+	targets := make([]*Session, 0, len(manager.members))
 	for id, session := range manager.members {
-		if !session.connected || !session.admin {
+		if !session.connected || (adminOnly && !session.admin) {
 			continue
 		}
 
@@ -231,12 +221,19 @@ func (manager *SessionManager) AdminBroadcast(v interface{}, exclude interface{}
 			}
 		}
 
+		targets = append(targets, session)
+	}
+	manager.mu.Unlock()
+
+	var errs []error
+	for _, session := range targets {
 		if err := session.Send(v); err != nil {
-			return err
+			manager.logger.Warn().Err(err).Str("session_id", session.id).Msg("broadcast to session failed")
+			errs = append(errs, err)
 		}
 	}
 
-	return nil
+	return errors.Join(errs...)
 }
 
 func (manager *SessionManager) GetEventsChannel() chan types.SessionEvent {
