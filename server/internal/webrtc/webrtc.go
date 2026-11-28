@@ -124,7 +124,9 @@ func (manager *WebRTCManager) initAPI() error {
 	}
 
 	settings.SetNAT1To1IPs(manager.config.NAT1To1IPs, webrtc.ICECandidateTypeHost)
-	settings.SetICETimeouts(6*time.Second, 6*time.Second, 3*time.Second)
+	// disconnected after 6s without traffic, failed (session destroyed) 15s after that;
+	// the gap is the grace period for a dropped peer to recover without a new session
+	settings.SetICETimeouts(6*time.Second, 15*time.Second, 3*time.Second)
 	settings.SetSRTPReplayProtectionWindow(512)
 	settings.SetLite(manager.config.ICELite)
 
@@ -250,8 +252,10 @@ func (manager *WebRTCManager) CreatePeer(id string, session types.Session) (type
 	connection.OnConnectionStateChange(func(state webrtc.PeerConnectionState) {
 		switch state {
 		case webrtc.PeerConnectionStateDisconnected:
-			manager.logger.Info().Str("id", id).Msg("peer disconnected")
-			manager.sessions.Destroy(id)
+			// disconnected is transient: ICE may recover on its own. If it does not,
+			// pion moves to failed after the ICE failed timeout (see SetICETimeouts),
+			// and the session is destroyed there.
+			manager.logger.Info().Str("id", id).Msg("peer disconnected, waiting for recovery")
 		case webrtc.PeerConnectionStateFailed:
 			manager.logger.Warn().Str("id", id).Msg("peer failed")
 			manager.sessions.Destroy(id)
