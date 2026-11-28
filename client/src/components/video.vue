@@ -50,7 +50,7 @@
           <i
             v-if="pip_available"
             @click.stop.prevent="requestPictureInPicture"
-            v-tooltip="{ content: 'Picture-in-Picture', placement: 'left', offset: 5, boundariesElement: 'body' }"
+            v-tooltip="{ content: 'Picture-in-Picture', placement: 'left', distance: 5 }"
             class="fas fa-external-link-alt"
           />
         </li>
@@ -208,6 +208,7 @@
 
   export default defineComponent({
     name: 'neko-video',
+    emits: ['control-attempt'],
     components: {
       'neko-emote': Emote,
       'neko-resolution': Resolution,
@@ -242,30 +243,6 @@
       }
     },
     computed: {
-      _component() {
-        return this.$refs.component as HTMLElement
-      },
-      _container() {
-        return this.$refs.container as HTMLElement
-      },
-      _overlay() {
-        return this.$refs.overlay as HTMLTextAreaElement
-      },
-      _aspect() {
-        return this.$refs.aspect as HTMLElement
-      },
-      _player() {
-        return this.$refs.player as HTMLElement
-      },
-      _video() {
-        return this.$refs.video as HTMLVideoElement
-      },
-      _resolution() {
-        return this.$refs.resolution as any
-      },
-      _clipboard() {
-        return this.$refs.clipboard as any
-      },
       admin() {
         return this.$accessor.user.admin
       },
@@ -371,6 +348,30 @@
       locked: 'onFocus',
     },
     methods: {
+      _component() {
+        return this.$refs.component as HTMLElement
+      },
+      _container() {
+        return this.$refs.container as HTMLElement
+      },
+      _overlay() {
+        return this.$refs.overlay as HTMLTextAreaElement
+      },
+      _aspect() {
+        return this.$refs.aspect as HTMLElement
+      },
+      _player() {
+        return this.$refs.player as HTMLElement
+      },
+      _video() {
+        return this.$refs.video as HTMLVideoElement
+      },
+      _resolution() {
+        return this.$refs.resolution as any
+      },
+      _clipboard() {
+        return this.$refs.clipboard as any
+      },
       onWidthChanged() {
         this.onResize()
       },
@@ -380,13 +381,13 @@
       onVolumeChanged(volume: number) {
         volume /= 100
 
-        if (this._video && this._video.volume != volume) {
-          this._video.volume = volume
+        if (this._video() && this._video().volume != volume) {
+          this._video().volume = volume
         }
       },
       onMutedChanged(muted: boolean) {
-        if (this._video && this._video.muted != muted) {
-          this._video.muted = muted
+        if (this._video() && this._video().muted != muted) {
+          this._video().muted = muted
 
           if (!muted) {
             this.mutedOverlay = false
@@ -394,32 +395,32 @@
         }
       },
       onStreamChanged(stream?: MediaStream) {
-        if (!this._video || !stream) {
+        if (!this._video() || !stream) {
           return
         }
 
-        if ('srcObject' in this._video) {
-          this._video.srcObject = stream
+        if ('srcObject' in this._video()) {
+          this._video().srcObject = stream
         } else {
           // @ts-ignore
-          this._video.src = window.URL.createObjectURL(this.stream) // for older browsers
+          this._video().src = window.URL.createObjectURL(this.stream) // for older browsers
         }
       },
       async onPlayingChanged(playing: boolean) {
-        if (this._video && this._video.paused && playing) {
+        if (this._video() && this._video().paused && playing) {
           // if autoplay is disabled, play() will throw an error
           // and we need to properly save the state otherwise we
           // would be thinking we're playing when we're not
           try {
-            await this._video.play()
+            await this._video().play()
           } catch (err: any) {
-            if (!this._video.muted) {
+            if (!this._video().muted) {
               // video.play() can fail if audio is set due restrictive
               // browsers autoplay policy -> retry with muted audio
               try {
                 this.$accessor.video.setMuted(true)
-                this._video.muted = true
-                await this._video.play()
+                this._video().muted = true
+                await this._video().play()
               } catch (err: any) {
                 // if it still fails, we're not playing anything
                 this.$accessor.video.pause()
@@ -430,7 +431,7 @@
           }
         }
 
-        if (this._video && !this._video.paused && !playing) {
+        if (this._video() && !this._video().paused && !playing) {
           this.pause()
         }
       },
@@ -447,7 +448,7 @@
       onFocus() {
         // in order to capture key events, overlay must be focused
         if (this.focused && this.hosting && !this.locked) {
-          this._overlay.focus()
+          this._overlay().focus()
         }
       },
       keyMap(key: number): number {
@@ -478,23 +479,23 @@
         return key
       },
       async play() {
-        if (!this._video.paused || !this.playable) {
+        if (!this._video().paused || !this.playable) {
           return
         }
 
         try {
-          await this._video.play()
+          await this._video().play()
           this.onResize()
         } catch (err: any) {
           this.$log.error(err)
         }
       },
       pause() {
-        if (this._video.paused || !this.playable) {
+        if (this._video().paused || !this.playable) {
           return
         }
 
-        this._video.pause()
+        this._video().pause()
       },
       toggle() {
         if (!this.playable) {
@@ -526,27 +527,27 @@
       },
       requestFullscreen() {
         // try to fullscreen player element
-        //if (elementRequestFullscreen(this._player)) {
+        //if (elementRequestFullscreen(this._player())) {
         //  this.onResize()
         //  return
         //}
 
         // fallback to fullscreen video itself (on mobile devices)
-        if (elementRequestFullscreen(this._video)) {
+        if (elementRequestFullscreen(this._video())) {
           this.onResize()
           return
         }
       },
       requestPictureInPicture() {
         //@ts-ignore
-        this._video.requestPictureInPicture()
+        this._video().requestPictureInPicture()
         this.onResize()
       },
       openResolution(event: MouseEvent) {
-        this._resolution.open(event)
+        this._resolution().open(event)
       },
       openClipboard() {
-        this._clipboard.open()
+        this._clipboard().open()
       },
       async syncClipboard() {
         if (this.clipboard_read_available && window.document.hasFocus()) {
@@ -563,7 +564,7 @@
       },
       sendMousePos(e: MouseEvent) {
         const { w, h } = this.$accessor.video.resolution
-        const rect = this._overlay.getBoundingClientRect()
+        const rect = this._overlay().getBoundingClientRect()
 
         this.$client.sendData('mousemove', {
           x: Math.round((w / rect.width) * (e.clientX - rect.left)),
@@ -688,34 +689,34 @@
         this.focused = false
       },
       onResize() {
-        const { offsetWidth, offsetHeight } = !this.fullscreen ? this._component : document.body
-        this._player.style.width = `${offsetWidth}px`
+        const { offsetWidth, offsetHeight } = !this.fullscreen ? this._component() : document.body
+        this._player().style.width = `${offsetWidth}px`
         if (document.body.offsetWidth >= 767) {
-          this._player.style.height = `${offsetHeight}px`
-          this._container.style.maxWidth = `${(this.horizontal / this.vertical) * offsetHeight}px`
+          this._player().style.height = `${offsetHeight}px`
+          this._container().style.maxWidth = `${(this.horizontal / this.vertical) * offsetHeight}px`
         } else {
-          this._player.style.height = `${(9 * offsetWidth) / 16}px`
-          this._container.style.removeProperty('max-width')
+          this._player().style.height = `${(9 * offsetWidth) / 16}px`
+          this._container().style.removeProperty('max-width')
         }
-        this._aspect.style.paddingBottom = `${(this.vertical / this.horizontal) * 100}%`
+        this._aspect().style.paddingBottom = `${(this.vertical / this.horizontal) * 100}%`
       },
     },
     mounted() {
-      this._container.addEventListener('resize', this.onResize)
+      this._container().addEventListener('resize', this.onResize)
       this.onVolumeChanged(this.volume)
       this.onMutedChanged(this.muted)
       this.onStreamChanged(this.stream)
       this.onResize()
 
-      this.observer.observe(this._component)
+      this.observer.observe(this._component())
 
-      onFullscreenChange(this._player, () => {
+      onFullscreenChange(this._player(), () => {
         this.fullscreen = isFullscreen()
         this.fullscreen ? lockKeyboard() : unlockKeyboard()
         this.onResize()
       })
 
-      this._video.addEventListener('canplaythrough', () => {
+      this._video().addEventListener('canplaythrough', () => {
         this.$accessor.video.setPlayable(true)
         if (this.autoplay) {
           this.$nextTick(() => {
@@ -724,25 +725,25 @@
         }
       })
 
-      this._video.addEventListener('ended', () => {
+      this._video().addEventListener('ended', () => {
         this.$accessor.video.setPlayable(false)
       })
 
-      this._video.addEventListener('error', (event) => {
+      this._video().addEventListener('error', (event) => {
         this.$log.error(event.error)
         this.$accessor.video.setPlayable(false)
       })
 
-      this._video.addEventListener('volumechange', () => {
-        this.$accessor.video.setMuted(this._video.muted)
-        this.$accessor.video.setVolume(this._video.volume * 100)
+      this._video().addEventListener('volumechange', () => {
+        this.$accessor.video.setMuted(this._video().muted)
+        this.$accessor.video.setVolume(this._video().volume * 100)
       })
 
-      this._video.addEventListener('playing', () => {
+      this._video().addEventListener('playing', () => {
         this.$accessor.video.play()
       })
 
-      this._video.addEventListener('pause', () => {
+      this._video().addEventListener('pause', () => {
         this.$accessor.video.pause()
       })
 
@@ -762,7 +763,7 @@
 
         this.$client.sendData('keyup', { key: this.keyMap(key) })
       }
-      this.keyboard.listenTo(this._overlay)
+      this.keyboard.listenTo(this._overlay())
     },
     beforeUnmount() {
       this.observer.disconnect()

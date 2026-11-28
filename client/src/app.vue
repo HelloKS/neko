@@ -206,9 +206,6 @@
       }
     },
     computed: {
-      video() {
-        return this.$refs.video as any
-      },
       volume() {
         const numberParam = parseFloat(new URL(location.href).searchParams.get('volume') || '1.0')
         return Math.max(0.0, Math.min(!isNaN(numberParam) ? numberParam * 100 : 100, 100))

@@ -143,6 +143,7 @@
           }
 
           .name {
+            min-width: 0; // let the flex item shrink so text-overflow can apply
             margin-left: 12px;
             color: $text-normal;
             font-weight: 500;
@@ -169,9 +170,6 @@
       'neko-avatar': Avatar,
     },
     computed: {
-      _context() {
-        return this.$refs.context as any
-      },
       id() {
         return this.$accessor.user.id
       },
@@ -186,8 +184,11 @@
       },
     },
     methods: {
+      _context() {
+        return this.$refs.context as any
+      },
       onContext(event: MouseEvent, data: any) {
-        this._context.open(event, data)
+        this._context().open(event, data)
       },
     },
   })

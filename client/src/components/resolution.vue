@@ -107,9 +107,6 @@
       'vue-context': VueContext,
     },
     computed: {
-      context() {
-        return this.$refs.context as any
-      },
       width() {
         return this.$accessor.video.width
       },
@@ -124,8 +121,11 @@
       },
     },
     methods: {
+      context() {
+        return this.$refs.context as any
+      },
       open(event: MouseEvent) {
-        this.context.open(event)
+        this.context().open(event)
       },
       screenSet(resolution: ScreenResolution) {
         this.$accessor.video.screenSet(resolution)

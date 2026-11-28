@@ -47,9 +47,6 @@
       }
     },
     computed: {
-      _textarea() {
-        return this.$refs.textarea as HTMLTextAreaElement
-      },
       clipboard: {
         get(): string {
           return this.$accessor.remote.clipboard
@@ -67,10 +64,13 @@
       },
     },
     methods: {
+      _textarea() {
+        return this.$refs.textarea as HTMLTextAreaElement
+      },
       open() {
         this.opened = true
         document.body.addEventListener('click', this.close)
-        window.setTimeout(() => this._textarea.focus(), 0)
+        window.setTimeout(() => this._textarea().focus(), 0)
       },
       close() {
         this.opened = false

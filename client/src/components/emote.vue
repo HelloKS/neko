@@ -35,6 +35,7 @@
 
   export default defineComponent({
     name: 'neko-emote',
+    emits: ['done'],
     props: {
       id: { type: String, required: true },
     },
@@ -44,11 +45,13 @@
       }
     },
     computed: {
-      container() {
-        return this.$refs.emote as HTMLElement
-      },
       emote() {
         return this.$accessor.chat.emotes[this.id]
+      },
+    },
+    methods: {
+      container() {
+        return this.$refs.emote as HTMLElement
       },
     },
     mounted() {
@@ -58,7 +61,7 @@
 
       this.classes = ['emote', this.emote.type]
 
-      for (let child of this.container.children) {
+      for (let child of this.container().children) {
         const ele = child as HTMLElement
         ele.style['left'] = `${count % 2 ? this.$anime.random(0, range) : this.$anime.random(-range, 0)}%`
         ele.style['opacity'] = `0`

@@ -293,6 +293,7 @@
 
   export default defineComponent({
     name: 'neko-emoji',
+    emits: ['picked', 'done'],
     directives: {
       onClickaway,
     },
@@ -306,15 +307,6 @@
       }
     },
     computed: {
-      _scroll() {
-        return this.$refs.scroll as HTMLElement
-      },
-      _search() {
-        return this.$refs.search as HTMLInputElement
-      },
-      _groups() {
-        return this.$refs.groups as HTMLElement[]
-      },
       active() {
         return this.$accessor.emoji.groups[this.index]
       },
@@ -343,11 +335,20 @@
       },
     },
     methods: {
+      _scroll() {
+        return this.$refs.scroll as HTMLElement
+      },
+      _search() {
+        return this.$refs.search as HTMLInputElement
+      },
+      _groups() {
+        return this.$refs.groups as HTMLElement[]
+      },
       scrollTo(event: MouseEvent, index: number) {
-        if (!this._groups[index]) {
+        if (!this._groups()[index]) {
           return
         }
-        this._scroll.scrollTop = index == 0 ? 0 : this._groups[index].offsetTop
+        this._scroll().scrollTop = index == 0 ? 0 : this._groups()[index].offsetTop
       },
       onScroll() {
         if (!this.waitingForPaint) {
@@ -357,10 +358,10 @@
       },
       onScrollPaint() {
         this.waitingForPaint = false
-        let scrollTop = this._scroll.scrollTop
+        let scrollTop = this._scroll().scrollTop
         let active = 0
         for (const [i] of this.groups.entries()) {
-          let component = this._groups[i]
+          let component = this._groups()[i]
           if (component && component.offsetTop > scrollTop) {
             break
           }
@@ -375,7 +376,7 @@
       },
       onMouseEnter(event: MouseEvent, emoji: string) {
         this.hovered = emoji
-        this._search.placeholder = `:${emoji}:`
+        this._search().placeholder = `:${emoji}:`
       },
       onClick(event: MouseEvent, emoji: string) {
         this.$accessor.emoji.setRecent(emoji)

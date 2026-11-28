@@ -13,12 +13,20 @@ interface Emotes {
   [id: string]: Emote
 }
 
-interface Message {
+export interface Message {
+  uid: number // stable per-message key for rendering
   id: string
   content: string
   created: Date
   type: 'text' | 'event'
 }
+
+export type NewMessage = Omit<Message, 'uid'>
+
+// keep only the most recent messages
+const HISTORY_LIMIT = 200
+
+let nextUid = 0
 
 export const useChatStore = defineStore('chat', {
   state: () => ({
@@ -32,12 +40,12 @@ export const useChatStore = defineStore('chat', {
   },
 
   actions: {
-    addMessage(message: Message) {
+    addMessage(message: NewMessage) {
       if (message.type == 'text') {
         this.texts++
       }
 
-      this.history = this.history.concat([message])
+      this.history = this.history.concat([{ ...message, uid: nextUid++ }]).slice(-HISTORY_LIMIT)
     },
 
     addEmote({ id, emote }: { id: string; emote: Emote }) {
@@ -70,7 +78,7 @@ export const useChatStore = defineStore('chat', {
       this.addEmote({ id, emote })
     },
 
-    newMessage(message: Message) {
+    newMessage(message: NewMessage) {
       if (useSettingsStore().chat_sound) {
         new Audio('chat.mp3').play().catch(console.error)
       }

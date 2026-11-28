@@ -147,9 +147,6 @@
       'neko-avatar': Avatar,
     },
     computed: {
-      context() {
-        return this.$refs.context as any
-      },
       admin() {
         return this.$accessor.user.admin
       },
@@ -164,8 +161,11 @@
       },
     },
     methods: {
+      context() {
+        return this.$refs.context as any
+      },
       open(event: MouseEvent, data: any) {
-        this.context.open(event, data)
+        this.context().open(event, data)
       },
       async kick(member: Member) {
         const value = await this.$swal({

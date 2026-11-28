@@ -248,7 +248,10 @@ const rules: MarkdownRules = {
   },
   image: {
     order: 0,
-    match: (source) => /^img\[\[([\s\S]+?)\]\]/.exec(source),
+    // only inline base64 images: an arbitrary URL would let a sender make every
+    // viewer's browser request it (tracking / IP leak). Anything else falls
+    // through to the text rule and shows up as plain text.
+    match: (source) => /^img\[\[(data:image\/(?:png|jpe?g|gif|webp);base64,[A-Za-z0-9+/=]+)\]\]/.exec(source),
     parse(capture, parse, state) {
       return {
         content: capture[1],

@@ -102,9 +102,6 @@
       }
     },
     computed: {
-      context() {
-        return this.$refs.context as any
-      },
       emotes() {
         return [
           'anger',
@@ -161,8 +158,11 @@
       },
     },
     methods: {
+      context() {
+        return this.$refs.context as any
+      },
       open(event: MouseEvent) {
-        this.context.open(event)
+        this.context().open(event)
       },
       sendEmote(emote: string) {
         if (!this.recent.includes(emote)) {

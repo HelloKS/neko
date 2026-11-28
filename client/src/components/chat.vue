@@ -1,44 +1,45 @@
 <template>
   <div class="chat">
-    <ul class="chat-history" ref="history" @click="onClick">
-      <template v-for="(message, index) in history" :key="index">
-        <li
-          class="message"
-          v-if="message.type === 'text'"
-          :class="{
-            bulk: index > 0 && history[index - 1].id == message.id && history[index - 1].type === 'text',
-          }"
-        >
-          <div class="author" @contextmenu.stop.prevent="onContext($event, { member: member(message.id) })">
-            <neko-avatar class="avatar" :seed="member(message.id).displayname" :size="40" />
-          </div>
-          <div class="content">
-            <div class="content-head">
-              <span>{{ member(message.id).displayname }}</span>
-              <span class="timestamp">{{ timestamp(message.created) }}</span>
-            </div>
-            <neko-markdown class="content-body" :source="message.content" />
-          </div>
-        </li>
-        <li :key="index" class="event" v-if="message.type === 'event'">
-          <div
-            class="content"
-            v-tooltip="{
-              content: timestamp(message.created),
-              placement: 'left',
-              offset: 3,
-              boundariesElement: 'body',
+    <div class="chat-history" ref="history" @scroll.passive="onScroll">
+      <ul class="chat-list" ref="list" @click="onClick">
+        <template v-for="(message, index) in history" :key="message.uid">
+          <li
+            class="message"
+            v-if="message.type === 'text'"
+            :class="{
+              bulk: index > 0 && history[index - 1].id == message.id && history[index - 1].type === 'text',
             }"
           >
-            <strong v-if="message.id === id && $te('you')">{{ $t('you') }}</strong>
-            <strong v-else>{{ member(message.id).displayname }}</strong>
-            {{ message.content }}
-          </div>
-        </li>
-      </template>
-    </ul>
+            <div class="author" @contextmenu.stop.prevent="onContext($event, { member: member(message.id) })">
+              <neko-avatar class="avatar" :seed="member(message.id).displayname" :size="40" />
+            </div>
+            <div class="content">
+              <div class="content-head">
+                <span>{{ member(message.id).displayname }}</span>
+                <span class="timestamp">{{ timestamp(message.created) }}</span>
+              </div>
+              <neko-markdown class="content-body" :source="message.content" />
+            </div>
+          </li>
+          <li class="event" v-if="message.type === 'event'">
+            <div
+              class="content"
+              v-tooltip="{
+                content: timestamp(message.created),
+                placement: 'left',
+                distance: 3,
+              }"
+            >
+              <strong v-if="message.id === id && $te('you')">{{ $t('you') }}</strong>
+              <strong v-else>{{ member(message.id).displayname }}</strong>
+              {{ message.content }}
+            </div>
+          </li>
+        </template>
+      </ul>
+    </div>
     <neko-context ref="context" />
-    <div class="chat-scroll-to-bottom">
+    <div v-if="!stickToBottom" class="chat-scroll-to-bottom">
       <i class="fas fa-angle-double-down" @click="scrollToBottom" />
     </div>
     <div v-if="!muted" class="chat-send">
@@ -52,7 +53,7 @@
             <i class="emoji-menu fas fa-image"></i>
           </label>
           <input id="imgInput" type="file" accept="image/*" @change="onImage">
-          <canvas id="imageCanvas"></canvas>
+          <canvas ref="imageCanvas"></canvas>
         </li>
       </div>
       <input ref="hinput" type="text"/>
@@ -62,6 +63,7 @@
 
 <style lang="scss" scoped>
   .chat {
+    position: relative; // anchor for .chat-scroll-to-bottom
     flex: 1;
     flex-direction: column;
     display: flex;
@@ -170,6 +172,14 @@
 
               a {
                 color: $text-link;
+              }
+
+              // bound image size so oversized images cannot break the layout
+              img {
+                display: block;
+                max-width: 100%;
+                max-height: 200px;
+                object-fit: contain;
               }
 
               strong {
@@ -407,6 +417,7 @@
   import Avatar from './avatar.vue'
 
   const length = 512 // max length of message
+  const STICK_THRESHOLD = 50 // px from the bottom that still counts as "at the bottom"
 
   export default defineComponent({
     name: 'neko-chat',
@@ -420,21 +431,13 @@
       return {
         emoji: false,
         content: '',
+        // follow new content while the user is (near) the bottom of the history
+        stickToBottom: true,
+        lastScrollTop: 0,
+        observer: undefined as ResizeObserver | undefined,
       }
     },
     computed: {
-      _input() {
-        return this.$refs.input as HTMLTextAreaElement
-      },
-      _hinput() {
-        return this.$refs.hinput as HTMLInputElement
-      },
-      _history() {
-        return this.$refs.history as HTMLElement
-      },
-      _context() {
-        return this.$refs.context as any
-      },
       id() {
         return this.$accessor.user.id
       },
@@ -447,15 +450,10 @@
     },
     watch: {
       history() {
-        // Measure "was at bottom" BEFORE the new message is rendered (watchers run
-        // pre-DOM-update). Evaluating this in $nextTick instead would compare against
-        // a scrollHeight that already includes the new message, so any message
-        // taller than the threshold (long text, images) would never auto-scroll.
-        const wasAtBottom =
-          this._history.scrollTop + this._history.clientHeight >= this._history.scrollHeight - 120
-
+        // The ResizeObserver keeps the view pinned as content grows (including late
+        // image loads); this is a fallback for environments without it.
         this.$nextTick(() => {
-          if (wasAtBottom) {
+          if (this.stickToBottom) {
             this.scrollToBottom()
           }
         })
@@ -467,6 +465,18 @@
       },
     },
     methods: {
+      _input() {
+        return this.$refs.input as HTMLTextAreaElement
+      },
+      _hinput() {
+        return this.$refs.hinput as HTMLInputElement
+      },
+      _history() {
+        return this.$refs.history as HTMLElement
+      },
+      _context() {
+        return this.$refs.context as any
+      },
       member(id: string) {
         return this.$accessor.user.members[id] || { id, displayname: this.$t('somebody') }
       },
@@ -476,7 +486,9 @@
       },
       onImage(e: any) {
         let selectedFile = e.target.files[0]
-        const imageCanvas = document.getElementById('imageCanvas') as HTMLCanvasElement
+        // reset so picking the same file again still fires change
+        e.target.value = ''
+        const imageCanvas = this.$refs.imageCanvas as HTMLCanvasElement
         const ctx = imageCanvas.getContext('2d')
 
         if (!selectedFile) {
@@ -487,14 +499,12 @@
         reader.onload = (e: ProgressEvent<FileReader>) => {
           const img = new Image()
           img.onload = () => {
-            const maxHeight = 100 // 최대 가로 픽셀
-            let newWidth = img.width
-            let newHeight = img.height
-
-            if (img.width > maxHeight) {
-              newWidth = (img.width * maxHeight) / img.height // 비율 유지
-              newHeight = maxHeight
-            }
+            const maxHeight = 100 // 최대 세로 픽셀
+            const maxWidth = 400 // 최대 가로 픽셀
+            // 비율 유지하며 두 제한 안에 들어오도록 축소 (확대는 하지 않음)
+            const scale = Math.min(1, maxHeight / img.height, maxWidth / img.width)
+            const newWidth = Math.round(img.width * scale)
+            const newHeight = Math.round(img.height * scale)
 
             imageCanvas.width = newWidth
             imageCanvas.height = newHeight
@@ -513,29 +523,29 @@
       },
       onEmoji() {
         this.emoji = !this.emoji
-        this._input.focus()
+        this._input().focus()
       },
       onEmojiPicked(emoji: string) {
         const text = `:${emoji}:`
-        if (this._input.selectionStart || this._input.selectionStart === 0) {
-          var startPos = this._input.selectionStart
-          var endPos = this._input.selectionEnd
+        if (this._input().selectionStart || this._input().selectionStart === 0) {
+          var startPos = this._input().selectionStart
+          var endPos = this._input().selectionEnd
           this.content = this.content.substring(0, startPos) + text + this.content.substring(endPos, this.content.length)
           this.$nextTick(() => {
-            this._input.selectionStart = startPos + text.length
-            this._input.selectionEnd = startPos + text.length
+            this._input().selectionStart = startPos + text.length
+            this._input().selectionEnd = startPos + text.length
           })
         } else {
           this.content += text
         }
-        this._input.focus()
+        this._input().focus()
         this.emoji = false
       },
       onContext(event: MouseEvent, { member }: { member: Member }) {
         if (member.id === this.id) {
           return
         }
-        this._context.open(event, { member })
+        this._context().open(event, { member })
       },
       onClick(event: { target?: HTMLElement; preventDefault(): void }) {
         const { target } = event
@@ -573,8 +583,8 @@
           event.preventDefault()
 
           // Workaround: iOS IME CJK compositing buffer bug
-          this._hinput.focus()
-          this._input.focus()
+          this._hinput().focus()
+          this._input().focus()
 
           // Check if text is empty
           if (this.content.length === 0) {
@@ -587,57 +597,58 @@
             return
           }
 
+          // own message arrives back from the server later; make sure we follow it
           this.$accessor.chat.sendMessage(this.content)
           this.content = ''
-          this.$nextTick(() => {
-            this.scrollToBottom()
-          })
+          this.scrollToBottom()
 
           return
         }
       },
-      scrollToBottom() {
-        const scroll = () => {
-          this._history.scrollTop = this._history.scrollHeight
-
-          if (this.history.length > 200) {
-            this.history.splice(0, this.history.length - 200)
-          }
+      isNearBottom() {
+        const el = this._history()
+        return el.scrollTop + el.clientHeight >= el.scrollHeight - STICK_THRESHOLD
+      },
+      onScroll() {
+        // Only an upward scroll may unpin. Our own programmatic scrolls always move
+        // down, and content can grow again before their scroll event is dispatched,
+        // so judging those by distance-from-bottom would unpin by mistake.
+        const top = this._history().scrollTop
+        if (this.isNearBottom()) {
+          this.stickToBottom = true
+        } else if (top < this.lastScrollTop) {
+          this.stickToBottom = false
         }
-
-        this.$nextTick(() => {
-          scroll()
-
-          // Re-scroll once images have loaded and taken up layout space.
-          // Data-URL images report complete=true before they are decoded, so
-          // img.complete cannot be trusted here; listen for load/error instead
-          // and do a final pass after layout settles.
-          const images = Array.from(this._history.querySelectorAll('img'))
-          let remaining = images.length
-          const onImage = () => {
-            remaining -= 1
-            if (remaining <= 0) {
-              images.forEach((img) => {
-                img.removeEventListener('load', onImage)
-                img.removeEventListener('error', onImage)
-              })
-              scroll()
-            }
-          }
-          images.forEach((img) => {
-            img.addEventListener('load', onImage)
-            img.addEventListener('error', onImage)
-          })
-          requestAnimationFrame(() => {
-            requestAnimationFrame(scroll)
-          })
-        })
+        this.lastScrollTop = top
+      },
+      scrollToBottom() {
+        this.stickToBottom = true
+        const el = this._history()
+        if (el) {
+          el.scrollTop = el.scrollHeight
+        }
       },
     },
     mounted() {
+      // Any size change of the viewport or the content (new messages, images that
+      // finish loading later, chat input appearing) re-pins the view while sticky.
+      if (typeof ResizeObserver !== 'undefined') {
+        this.observer = new ResizeObserver(() => {
+          if (this.stickToBottom) {
+            this.scrollToBottom()
+          }
+        })
+        this.observer.observe(this._history())
+        this.observer.observe(this.$refs.list as HTMLElement)
+      }
+
       this.$nextTick(() => {
         this.scrollToBottom()
       })
+    },
+    beforeUnmount() {
+      this.observer?.disconnect()
+      this.observer = undefined
     },
   })
 </script>
